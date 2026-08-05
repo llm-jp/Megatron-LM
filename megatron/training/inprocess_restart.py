@@ -160,12 +160,17 @@ def maybe_wrap_for_inprocess_restart(pretrain):
     if args.inprocess_restart:
         pretrain = inprocess_restart(pretrain, args)
 
+        # This store backs the process group, so NCCL's ncclUniqueId exchange and
+        # the initial worker rendezvous both wait on it. Building every
+        # communicator of a large job takes minutes, which a fixed short timeout
+        # cannot cover, so follow --distributed-timeout-minutes like the rest of
+        # the distributed setup does.
         store = torch.distributed.TCPStore(
             host_name=os.environ['MASTER_ADDR'],
             port=int(os.environ['MASTER_PORT'])+1,
             world_size=int(os.getenv('WORLD_SIZE', '1')),
             is_master=(int(os.getenv('RANK', '0')) == 0),
-            timeout=timedelta(seconds=300),
+            timeout=timedelta(minutes=args.distributed_timeout_minutes),
             wait_for_workers=True,
             use_libuv=True,
         )
